@@ -33,15 +33,6 @@ Next.js (App Router, TypeScript) · PostgreSQL + Prisma · Tailwind CSS · Auth.
    npm run dev
    ```
 
-   Open [http://localhost:3000](http://localhost:3000).
-
-### Seeded logins
-
-| Role        | Email                 | Password      |
-| ----------- | ---------------------- | ------------- |
-| Super Admin | admin@shadihall.pk     | Admin@12345   |
-| Hall Owner  | owner@shadihall.pk     | Owner@12345   |
-
 Change these before deploying to production.
 
 ## Scripts
