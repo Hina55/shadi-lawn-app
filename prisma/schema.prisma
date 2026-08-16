@@ -1,0 +1,246 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  HALL_OWNER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum HallStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EventType {
+  WEDDING
+  MEHNDI
+  VALIMA
+  ENGAGEMENT
+  OTHER
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum ExtraChargeCategory {
+  DECOR
+  CATERING
+  EXTRA_TABLES
+  EXTRA_CHAIRS
+  SOUND
+  OTHER
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  JAZZCASH
+  EASYPAISA
+  CHEQUE
+  OTHER
+}
+
+enum PaymentType {
+  ADVANCE
+  INSTALLMENT
+  FINAL
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  SMS
+}
+
+enum NotificationType {
+  BOOKING_CONFIRMED
+  PAYMENT_RECEIVED
+  EVENT_REMINDER
+}
+
+enum NotificationStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model User {
+  id             String           @id @default(cuid())
+  name           String
+  email          String           @unique
+  phone          String?
+  passwordHash   String
+  role           Role
+  status         UserStatus       @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  hallOwnerProfile HallOwnerProfile?
+
+  halls          Hall[]           @relation("OwnerHalls")
+  customers      Customer[]       @relation("OwnerCustomers")
+  bookings       Booking[]        @relation("OwnerBookings")
+  paymentsRecorded Payment[]      @relation("RecordedPayments")
+
+  @@index([role])
+}
+
+model HallOwnerProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName  String
+  city          String?
+  address       String?
+  contactPhone  String?
+  cnic          String?
+  invoicePrefix String?
+  invoiceCounter Int     @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Hall {
+  id           String     @id @default(cuid())
+  ownerId      String
+  owner        User       @relation("OwnerHalls", fields: [ownerId], references: [id], onDelete: Cascade)
+  name         String
+  address      String?
+  city         String?
+  capacity     Int
+  tableCount   Int        @default(0)
+  chairCount   Int        @default(0)
+  flatRate     Decimal?   @db.Decimal(12, 2)
+  perGuestRate Decimal?   @db.Decimal(12, 2)
+  description  String?
+  status       HallStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  bookings     Booking[]
+
+  @@index([ownerId])
+}
+
+model Customer {
+  id        String    @id @default(cuid())
+  ownerId   String
+  owner     User      @relation("OwnerCustomers", fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  email     String?
+  cnic      String?
+  address   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  bookings  Booking[]
+
+  @@index([ownerId])
+  @@index([ownerId, phone])
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  ownerId     String
+  owner       User          @relation("OwnerBookings", fields: [ownerId], references: [id], onDelete: Cascade)
+  hallId      String
+  hall        Hall          @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  customerId  String
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  eventType   EventType
+  eventDate   DateTime
+  startTime   DateTime
+  endTime     DateTime
+  guestCount  Int
+  tableCount  Int           @default(0)
+  baseAmount  Decimal       @db.Decimal(12, 2)
+  status      BookingStatus @default(PENDING)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  extraCharges     ExtraCharge[]
+  payments         Payment[]
+  invoice          Invoice?
+  notificationLogs NotificationLog[]
+
+  @@index([ownerId])
+  @@index([hallId, eventDate])
+}
+
+model ExtraCharge {
+  id        String              @id @default(cuid())
+  bookingId String
+  booking   Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  category  ExtraChargeCategory
+  label     String
+  quantity  Int                 @default(1)
+  unitPrice Decimal             @db.Decimal(12, 2)
+  amount    Decimal             @db.Decimal(12, 2)
+  createdAt DateTime            @default(now())
+
+  @@index([bookingId])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  bookingId      String
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount         Decimal       @db.Decimal(12, 2)
+  method         PaymentMethod
+  type           PaymentType
+  paidAt         DateTime      @default(now())
+  recordedById   String
+  recordedBy     User          @relation("RecordedPayments", fields: [recordedById], references: [id])
+  notes          String?
+  createdAt      DateTime      @default(now())
+
+  @@index([bookingId])
+}
+
+model Invoice {
+  id             String   @id @default(cuid())
+  bookingId      String   @unique
+  booking        Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  invoiceNumber  String   @unique
+  issuedAt       DateTime @default(now())
+  totalsSnapshot Json
+  createdAt      DateTime @default(now())
+
+  @@index([invoiceNumber])
+}
+
+model NotificationLog {
+  id           String              @id @default(cuid())
+  bookingId    String
+  booking      Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  channel      NotificationChannel
+  type         NotificationType
+  status       NotificationStatus
+  sentAt       DateTime            @default(now())
+  errorMessage String?
+
+  @@index([bookingId])
+}
+
+model SystemSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+}
